@@ -141,12 +141,18 @@ async function fetchPage(auth, page) {
         'X-EBAY-API-SITEID': SITE_ID,
         'X-EBAY-API-COMPATIBILITY-LEVEL': '1225',
         ...(auth.iaf ? { 'X-EBAY-API-IAF-TOKEN': auth.iaf } : {}),
+        // App keys alongside an Auth'n'Auth token (harmless otherwise).
+        ...(auth.legacy ? {
+          'X-EBAY-API-APP-NAME': process.env.EBAY_CLIENT_ID || '',
+          'X-EBAY-API-CERT-NAME': process.env.EBAY_CLIENT_SECRET || '',
+          ...(process.env.EBAY_DEV_ID ? { 'X-EBAY-API-DEV-NAME': process.env.EBAY_DEV_ID } : {}),
+        } : {}),
       },
       body,
     });
     const xml = await res.text();
     if (res.ok) return xml;
-    if (attempt >= 3) throw new Error(`eBay returned HTTP ${res.status} on page ${page}.`);
+    if (attempt >= 3) throw new Error(`eBay returned HTTP ${res.status} on page ${page}: ${(text(xml, 'LongMessage') || xml).slice(0, 300)}`);
     await new Promise((r) => setTimeout(r, 3000 * attempt));
   }
 }
