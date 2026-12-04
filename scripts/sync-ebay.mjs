@@ -63,7 +63,7 @@ export function parsePage(xml) {
     const msg = text(xml, 'LongMessage') || text(xml, 'ShortMessage') || 'Unknown eBay error';
     const code = text(xml, 'ErrorCode');
     if (['931', '932', '16110', '21916984'].includes(code) || /token/i.test(msg)) {
-      throw new Error(`eBay rejected the shop's token (${msg}). Check EBAY_REFRESH_TOKEN was pasted in full, or make a new one (setup guide Step 6).`);
+      throw new Error(`eBay rejected the shop's token (${msg}). Check EBAY_REFRESH_TOKEN is the 18-month token (not the 2-hour one), pasted in full, made while signed in as the shop, with the same Production keyset as EBAY_CLIENT_ID.`);
     }
     throw new Error(`eBay error: ${msg}`);
   }
@@ -91,35 +91,36 @@ export function parsePage(xml) {
 }
 
 // The shop's eBay token can be one of two kinds, depending on how it was made:
-//  - an OAuth "refresh token" (starts with v^1.1) from the sign-in helper or eBay's OAuth button
-//  - an "Auth'n'Auth" user token (starts with AgAAAA) from eBay's developer site
-// Both last about 18 months. Either works.
+//  - an OAuth "refresh token" (from the sign-in helper)
+//  - an "Auth'n'Auth" user token (from eBay's developer site, "Get a User Token")
+// Both last about 18 months, and both can start with v^1.1, so we can't tell them
+// apart by looking. We try it as an OAuth refresh token first; if eBay refuses,
+// we use it directly as an Auth'n'Auth token.
 function shopToken() {
   return need('EBAY_REFRESH_TOKEN').replace(/^["']|["']$/g, '').replace(/\s+/g, '');
 }
 
 async function getAuth() {
   const token = shopToken();
-  if (!/^v\^1\.1/.test(token)) {
+  if (/^AgAAAA/.test(token)) {
     console.log("Using the shop's Auth'n'Auth token.");
     return { legacy: token };
   }
-  console.log("Using the shop's OAuth refresh token.");
-  const t = await requestToken(need('EBAY_CLIENT_ID'), need('EBAY_CLIENT_SECRET'), {
-    grant_type: 'refresh_token',
-    refresh_token: token,
-    scope: SCOPES,
-  }).catch((e) => {
-    if (e.code === 'invalid_grant') {
-      throw new Error('eBay would not accept EBAY_REFRESH_TOKEN. Check it is the long-lasting token (not the 2-hour one), pasted in full, ' +
-        'and made with the same Production keyset as EBAY_CLIENT_ID. If it still fails, repeat Steps 6 and 7 of the setup guide.');
+  try {
+    const t = await requestToken(need('EBAY_CLIENT_ID'), need('EBAY_CLIENT_SECRET'), {
+      grant_type: 'refresh_token',
+      refresh_token: token,
+      scope: SCOPES,
+    });
+    console.log("Using the shop's OAuth refresh token.");
+    return { iaf: t.access_token };
+  } catch (e) {
+    if (e.code === 'invalid_grant' || e.code === 'invalid_scope') {
+      console.log("Not an OAuth refresh token, so using it as the shop's Auth'n'Auth token.");
+      return { legacy: token };
     }
-    if (e.code === 'invalid_scope') {
-      throw new Error('The eBay sign-in did not grant permission to read listings. Repeat Step 6 using the sign-in helper\'s own link.');
-    }
-    throw new Error(`Could not sign in to eBay: ${e.message}. Check the three GitHub secrets.`);
-  });
-  return { iaf: t.access_token };
+    throw new Error(`Could not sign in to eBay: ${e.message}. Check EBAY_CLIENT_ID and EBAY_CLIENT_SECRET are the Production App ID and Cert ID.`);
+  }
 }
 
 async function fetchPage(auth, page) {
