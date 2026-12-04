@@ -61,6 +61,10 @@ export function parsePage(xml) {
   const ack = text(xml, 'Ack');
   if (ack !== 'Success' && ack !== 'Warning') {
     const msg = text(xml, 'LongMessage') || text(xml, 'ShortMessage') || 'Unknown eBay error';
+    const code = text(xml, 'ErrorCode');
+    if (['931', '932', '16110', '21916984'].includes(code) || /token/i.test(msg)) {
+      throw new Error(`eBay rejected the shop's token (${msg}). Check EBAY_REFRESH_TOKEN was pasted in full, or make a new one (setup guide Step 6).`);
+    }
     throw new Error(`eBay error: ${msg}`);
   }
   const active = inner(xml, 'ActiveList');
@@ -86,23 +90,42 @@ export function parsePage(xml) {
   return { items, totalPages };
 }
 
-async function getAccessToken() {
+// The shop's eBay token can be one of two kinds, depending on how it was made:
+//  - an OAuth "refresh token" (starts with v^1.1) from the sign-in helper or eBay's OAuth button
+//  - an "Auth'n'Auth" user token (starts with AgAAAA) from eBay's developer site
+// Both last about 18 months. Either works.
+function shopToken() {
+  return need('EBAY_REFRESH_TOKEN').replace(/^["']|["']$/g, '').replace(/\s+/g, '');
+}
+
+async function getAuth() {
+  const token = shopToken();
+  if (!/^v\^1\.1/.test(token)) {
+    console.log("Using the shop's Auth'n'Auth token.");
+    return { legacy: token };
+  }
+  console.log("Using the shop's OAuth refresh token.");
   const t = await requestToken(need('EBAY_CLIENT_ID'), need('EBAY_CLIENT_SECRET'), {
     grant_type: 'refresh_token',
-    refresh_token: need('EBAY_REFRESH_TOKEN'),
+    refresh_token: token,
     scope: SCOPES,
   }).catch((e) => {
     if (e.code === 'invalid_grant') {
-      throw new Error('The eBay sign-in has expired or was withdrawn. Repeat Steps 6 and 7 of the setup guide to get a new EBAY_REFRESH_TOKEN.');
+      throw new Error('eBay would not accept EBAY_REFRESH_TOKEN. Check it is the long-lasting token (not the 2-hour one), pasted in full, ' +
+        'and made with the same Production keyset as EBAY_CLIENT_ID. If it still fails, repeat Steps 6 and 7 of the setup guide.');
+    }
+    if (e.code === 'invalid_scope') {
+      throw new Error('The eBay sign-in did not grant permission to read listings. Repeat Step 6 using the sign-in helper\'s own link.');
     }
     throw new Error(`Could not sign in to eBay: ${e.message}. Check the three GitHub secrets.`);
   });
-  return t.access_token;
+  return { iaf: t.access_token };
 }
 
-async function fetchPage(token, page) {
+async function fetchPage(auth, page) {
+  const creds = auth.legacy ? `\n  <RequesterCredentials><eBayAuthToken>${auth.legacy}</eBayAuthToken></RequesterCredentials>` : '';
   const body = `<?xml version="1.0" encoding="utf-8"?>
-<GetMyeBaySellingRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+<GetMyeBaySellingRequest xmlns="urn:ebay:apis:eBLBaseComponents">${creds}
   <ActiveList>
     <Include>true</Include>
     <Pagination><EntriesPerPage>${PER_PAGE}</EntriesPerPage><PageNumber>${page}</PageNumber></Pagination>
@@ -117,7 +140,7 @@ async function fetchPage(token, page) {
         'X-EBAY-API-CALL-NAME': 'GetMyeBaySelling',
         'X-EBAY-API-SITEID': SITE_ID,
         'X-EBAY-API-COMPATIBILITY-LEVEL': '1225',
-        'X-EBAY-API-IAF-TOKEN': token,
+        ...(auth.iaf ? { 'X-EBAY-API-IAF-TOKEN': auth.iaf } : {}),
       },
       body,
     });
@@ -134,12 +157,12 @@ async function readPrevious() {
 
 async function main() {
   const fixture = process.env.SYNC_FIXTURE; // local testing only
-  const token = fixture ? null : await getAccessToken();
+  const auth = fixture ? null : await getAuth();
 
   const all = new Map();
   let totalPages = 1;
   for (let page = 1; page <= Math.min(totalPages, MAX_PAGES); page++) {
-    const xml = fixture ? await fs.readFile(fixture, 'utf8') : await fetchPage(token, page);
+    const xml = fixture ? await fs.readFile(fixture, 'utf8') : await fetchPage(auth, page);
     const res = parsePage(xml);
     totalPages = res.totalPages;
     res.items.forEach((i) => all.set(i.id, i));
