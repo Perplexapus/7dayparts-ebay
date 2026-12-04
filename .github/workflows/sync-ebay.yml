@@ -1,0 +1,67 @@
+name: Sync eBay listings
+
+on:
+  schedule:
+    - cron: '17 * * * *'   # every hour, at 17 minutes past
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Save even if far fewer listings than last time (only after a genuine big clear-out)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # to save data/listings.json back to the repository
+  pages: write      # to publish the catalogue
+  id-token: write
+
+concurrency:
+  group: sync-ebay
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read listings from eBay
+        run: node scripts/sync-ebay.mjs
+        env:
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          EBAY_REFRESH_TOKEN: ${{ secrets.EBAY_REFRESH_TOKEN }}
+          FORCE: ${{ inputs.force && '1' || '' }}
+
+      # Saving changes back keeps the repository "active"; GitHub pauses hourly
+      # jobs in repositories with no activity for 60 days. The monthly
+      # keepalive line covers months where no listings change.
+      - name: Save changes to the repository
+        run: |
+          date -u +%Y-%m > data/keepalive.txt
+          git config user.name "eBay sync"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Nothing to save."
+          else
+            git commit -m "Update eBay listings"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Publish the catalogue
+        id: deployment
+        uses: actions/deploy-pages@v4

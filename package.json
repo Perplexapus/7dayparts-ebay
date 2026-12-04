@@ -1,0 +1,6 @@
+{
+ "name": "7dayparts-ebay",
+ "private": true,
+ "type": "module",
+ "engines": { "node": ">=18" }
+}

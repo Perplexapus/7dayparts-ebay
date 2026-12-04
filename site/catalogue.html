@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7 Day Parts – live catalogue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --yellow:#F4D63B; --black:#151515; --red:#D7261E; --grey:#ECECE8; --white:#fff; --mid:#6b6b66;
+    --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+    --heavy:'Archivo Black','Arial Black',sans-serif;
+    --body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,var(--grey));color:var(--black);font-family:var(--body);-webkit-font-smoothing:antialiased}
+  .wrap{padding:4px 2px 16px}
+
+  /* Toolbar */
+  .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin-bottom:12px}
+  .search{flex:1 1 280px;display:flex;border:2px solid var(--black);background:var(--white)}
+  .search input{flex:1;min-width:0;border:0;padding:12px 14px;font:500 16px var(--body);background:transparent;color:var(--black);outline:none}
+  .search input::placeholder{color:#8a8a85}
+  .search button{border:0;background:transparent;font:500 13px var(--mono);padding:0 12px;cursor:pointer;color:var(--mid)}
+  .sort{border:2px solid var(--black);background:var(--white);font:500 13px var(--mono);padding:0 12px;min-height:48px;color:var(--black);cursor:pointer}
+  .search:focus-within,.sort:focus{outline:3px solid var(--yellow);outline-offset:1px}
+
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{border:2px solid var(--black);background:var(--white);font:500 13px var(--mono);padding:7px 11px;cursor:pointer;color:var(--black);text-transform:uppercase;letter-spacing:.02em}
+  .chip span{color:var(--mid);margin-left:4px}
+  .chip[aria-pressed="true"]{background:var(--black);color:var(--yellow)}
+  .chip[aria-pressed="true"] span{color:#bdb38a}
+  .chip:focus-visible{outline:3px solid var(--yellow);outline-offset:1px}
+
+  .status{font:400 12px var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--mid);margin-bottom:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .status b{color:var(--black);font-weight:500}
+
+  /* Cards */
+  .grid{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:14px}
+  .card{display:flex;flex-direction:column;background:var(--white);border:2px solid var(--black);text-decoration:none;color:inherit;transition:transform .12s ease, box-shadow .12s ease}
+  .card:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--black)}
+  .card:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+  .pic{aspect-ratio:4/3;background:#f6f6f3;border-bottom:2px solid var(--black);overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .pic .none{font:500 12px var(--mono);color:var(--mid)}
+  .info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .make{font:500 11px var(--mono);color:var(--red);text-transform:uppercase;letter-spacing:.06em}
+  .title{font:500 14px/1.35 var(--body);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(14px*1.35*3)}
+  .foot{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:4px}
+  .price{font:400 20px var(--heavy)}
+  .go{font:500 12px var(--mono);background:var(--black);color:var(--white);padding:6px 9px;white-space:nowrap}
+  .card:hover .go{background:var(--red)}
+
+  /* Pager */
+  .pager{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin-top:18px}
+  .pager button{border:2px solid var(--black);background:var(--white);font:500 13px var(--mono);min-width:40px;height:40px;padding:0 10px;cursor:pointer;color:var(--black)}
+  .pager button[aria-current="page"]{background:var(--yellow)}
+  .pager button:disabled{opacity:.35;cursor:default}
+  .pager .gap{font:500 13px var(--mono);color:var(--mid);padding:0 2px}
+
+  .msg{background:var(--white);border:2px solid var(--black);padding:28px 20px;text-align:center;font:500 15px/1.5 var(--body)}
+  .msg a,.shop a{color:var(--red);font-weight:600}
+  .shop{text-align:center;margin-top:14px;font:500 13px var(--mono)}
+
+  .skel{background:linear-gradient(90deg,#e4e4df 0%,#f1f1ec 50%,#e4e4df 100%);background-size:200% 100%;animation:sk 1.2s infinite linear;border:2px solid #d6d6d0;aspect-ratio:3/4}
+  @keyframes sk{to{background-position:-200% 0}}
+  @media (prefers-reduced-motion:reduce){.skel{animation:none}.card{transition:none}}
+
+  @media (max-width:520px){
+    .sort{flex:1 1 100%}
+    .grid{gap:10px}
+    .title{font-size:13px;min-height:calc(13px*1.35*3)}
+    .price{font-size:17px}
+    .go{display:none}
+    .info{padding:8px 9px 10px}
+    .chip{padding:6px 9px;font-size:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <label class="search">
+      <input id="q" type="search" placeholder="Search parts, e.g. Estima headlight" autocomplete="off" aria-label="Search parts">
+      <button id="clear" type="button" hidden>Clear</button>
+    </label>
+    <select id="sort" class="sort" aria-label="Sort parts">
+      <option value="new">Newest first</option>
+      <option value="low">Price: low to high</option>
+      <option value="high">Price: high to low</option>
+    </select>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Filter by make"></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="grid" id="grid"></div>
+  <nav class="pager" id="pager" aria-label="Pages"></nav>
+  <div class="shop"><a href="https://www.ebay.co.uk/usr/7dayparts7dayparts" target="_blank" rel="noopener">See our full eBay shop ↗</a></div>
+</div>
+
+<script>
+(function(){
+  var SHOP = 'https://www.ebay.co.uk/usr/7dayparts7dayparts';
+  var params = new URLSearchParams(location.search);
+  var ROWS = parseInt(params.get('rows'),10) || 3;
+  if (params.get('bg')) document.documentElement.style.setProperty('--bg', '#' + params.get('bg').replace(/[^0-9a-f]/gi,''));
+
+  var els = {q:id('q'), clear:id('clear'), sort:id('sort'), chips:id('chips'), status:id('status'), grid:id('grid'), pager:id('pager')};
+  var state = {all:[], make:params.get('make') || 'All', q:params.get('q') || '', sort:'new', page:1, checked:null};
+  var gbp = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
+
+  function id(x){ return document.getElementById(x); }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function cols(){ var w = document.documentElement.clientWidth; return w >= 940 ? 4 : w >= 620 ? 3 : 2; }
+  function perPage(){ return cols() * ROWS; }
+
+  function ago(iso){
+    if (!iso) return '';
+    var m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 2) return 'just now';
+    if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60);
+    if (h < 48) return h + ' hour' + (h === 1 ? '' : 's') + ' ago';
+    return Math.round(h / 24) + ' days ago';
+  }
+
+  function filtered(){
+    var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    var list = state.all.filter(function(it){
+      if (state.make !== 'All' && it.make !== state.make) return false;
+      var t = it._t;
+      for (var i = 0; i < words.length; i++) if (t.indexOf(words[i]) === -1) return false;
+      return true;
+    });
+    if (state.sort === 'low') list.sort(function(a,b){ return (a.price ?? 1e9) - (b.price ?? 1e9); });
+    else if (state.sort === 'high') list.sort(function(a,b){ return (b.price ?? -1) - (a.price ?? -1); });
+    return list;
+  }
+
+  function renderChips(){
+    var counts = {};
+    state.all.forEach(function(it){ counts[it.make] = (counts[it.make] || 0) + 1; });
+    var makes = Object.keys(counts).filter(function(m){ return m !== 'Other'; }).sort(function(a,b){ return counts[b] - counts[a]; });
+    if (counts.Other) makes.push('Other');
+    if (state.make !== 'All' && !counts[state.make]) state.make = 'All';
+    var html = chip('All', state.all.length);
+    makes.forEach(function(m){ html += chip(m, counts[m]); });
+    els.chips.innerHTML = html;
+    function chip(m, n){ return '<button class="chip" type="button" data-make="' + esc(m) + '" aria-pressed="' + (state.make === m) + '">' + esc(m) + '<span>' + n + '</span></button>'; }
+  }
+
+  function render(){
+    var list = filtered(), per = perPage(), pages = Math.max(1, Math.ceil(list.length / per));
+    if (state.page > pages) state.page = pages;
+    var start = (state.page - 1) * per, shown = list.slice(start, start + per);
+    document.documentElement.style.setProperty('--cols', cols());
+    els.clear.hidden = !state.q;
+
+    els.status.innerHTML = '<span><b>' + list.length + '</b> part' + (list.length === 1 ? '' : 's') +
+      (list.length ? ' · showing ' + (start + 1) + '–' + (start + shown.length) : '') + '</span>' +
+      (state.checked ? '<span>Live from eBay · checked ' + ago(state.checked) + '</span>' : '');
+
+    if (!list.length) {
+      els.grid.style.display = 'block';
+      els.grid.innerHTML = '<div class="msg">No parts match that search.<br>Try fewer words, or <a href="' + SHOP + '" target="_blank" rel="noopener">browse our eBay shop</a>. Can\'t find it? Send us a part request and we\'ll check the yard.</div>';
+      els.pager.innerHTML = '';
+      return;
+    }
+    els.grid.style.display = '';
+    els.grid.innerHTML = shown.map(function(it){
+      var pic = it.image ? '<img src="' + esc(it.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.innerHTML=\'<span class=none>No photo</span>\'">' : '<span class="none">No photo</span>';
+      return '<a class="card" href="' + esc(it.url) + '" target="_blank" rel="noopener" aria-label="' + esc(it.title) + (it.price != null ? ', ' + gbp.format(it.price) : '') + ', opens eBay">' +
+        '<div class="pic">' + pic + '</div>' +
+        '<div class="info">' + (it.make !== 'Other' ? '<div class="make">' + esc(it.make) + '</div>' : '') +
+        '<div class="title">' + esc(it.title) + '</div>' +
+        '<div class="foot"><span class="price">' + (it.price != null ? gbp.format(it.price) : '') + '</span><span class="go">View on eBay ↗</span></div>' +
+        '</div></a>';
+    }).join('');
+    renderPager(pages);
+  }
+
+  function renderPager(pages){
+    if (pages <= 1) { els.pager.innerHTML = ''; return; }
+    var p = state.page, nums = [1], html = '';
+    for (var i = Math.max(2, p - 1); i <= Math.min(pages - 1, p + 1); i++) nums.push(i);
+    nums.push(pages);
+    html += '<button type="button" data-page="' + (p - 1) + '"' + (p === 1 ? ' disabled' : '') + ' aria-label="Previous page">←</button>';
+    var last = 0;
+    nums.forEach(function(n){
+      if (n - last > 1) html += '<span class="gap">…</span>';
+      html += '<button type="button" data-page="' + n + '"' + (n === p ? ' aria-current="page"' : '') + '>' + n + '</button>';
+      last = n;
+    });
+    html += '<button type="button" data-page="' + (p + 1) + '"' + (p === pages ? ' disabled' : '') + ' aria-label="Next page">→</button>';
+    els.pager.innerHTML = html;
+  }
+
+  // Events
+  var t;
+  els.q.value = state.q;
+  els.q.addEventListener('input', function(){ clearTimeout(t); t = setTimeout(function(){ state.q = els.q.value.trim(); state.page = 1; render(); }, 150); });
+  els.clear.addEventListener('click', function(){ els.q.value = ''; state.q = ''; state.page = 1; render(); els.q.focus(); });
+  els.sort.addEventListener('change', function(){ state.sort = els.sort.value; state.page = 1; render(); });
+  els.chips.addEventListener('click', function(e){
+    var b = e.target.closest('.chip'); if (!b) return;
+    state.make = b.getAttribute('data-make'); state.page = 1;
+    renderChips(); render();
+  });
+  els.pager.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-page]'); if (!b || b.disabled) return;
+    state.page = parseInt(b.getAttribute('data-page'), 10); render();
+    try { window.scrollTo({top:0, behavior:'smooth'}); } catch(_) {}
+  });
+  var lastCols = cols();
+  window.addEventListener('resize', function(){ if (cols() !== lastCols) { lastCols = cols(); render(); } });
+
+  // Loading placeholders
+  document.documentElement.style.setProperty('--cols', cols());
+  els.grid.innerHTML = new Array(perPage() + 1).join('<div class="skel"></div>');
+
+  fetch('listings.json', {cache:'no-cache'})
+    .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(data){
+      state.all = (data.items || []).map(function(it){ it._t = (it.title + ' ' + it.make).toLowerCase(); return it; });
+      state.checked = data.checked || data.changed || null;
+      renderChips(); render();
+    })
+    .catch(function(){
+      els.grid.style.display = 'block';
+      els.grid.innerHTML = '<div class="msg">We couldn\'t load the parts list just now.<br><a href="' + SHOP + '" target="_blank" rel="noopener">Browse all our parts on eBay ↗</a></div>';
+      els.status.innerHTML = '';
+    });
+})();
+</script>
+</body>
+</html>
